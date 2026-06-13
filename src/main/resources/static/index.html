@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>산책길 추천 서비스</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 30px;
+            background-color: #f5f7fa;
+        }
+
+        h1 {
+            color: #2c3e50;
+        }
+
+        .container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .box {
+            background-color: white;
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid #ddd;
+        }
+
+        input, select, button {
+            margin: 5px 0;
+            padding: 8px;
+            width: 95%;
+            box-sizing: border-box;
+        }
+
+        button {
+            cursor: pointer;
+            background-color: #2d89ef;
+            color: white;
+            border: none;
+            border-radius: 5px;
+        }
+
+        button:hover {
+            background-color: #1b5fa7;
+        }
+
+        #result {
+            margin-top: 30px;
+            padding: 20px;
+            background-color: #222;
+            color: #00ff99;
+            white-space: pre-wrap;
+            border-radius: 10px;
+            min-height: 200px;
+        }
+    </style>
+</head>
+<body>
+
+<h1>공공 산책길 추천 서비스</h1>
+
+<div class="container">
+
+    <div class="box">
+        <h2>산책길 조회</h2>
+        <button onclick="getAllWalks()">전체 산책길 조회</button>
+
+        <input type="text" id="searchRegion" placeholder="지역 입력 예: 대전">
+        <button onclick="searchByRegion()">지역별 검색</button>
+    </div>
+
+    <div class="box">
+        <h2>편의시설 검색</h2>
+
+        <select id="water">
+            <option value="">식수 여부 선택</option>
+            <option value="Y">식수 있음</option>
+            <option value="N">식수 없음</option>
+        </select>
+
+        <select id="toilet">
+            <option value="">화장실 여부 선택</option>
+            <option value="Y">화장실 있음</option>
+            <option value="N">화장실 없음</option>
+        </select>
+
+        <button onclick="filterWalks()">편의시설 기준 검색</button>
+    </div>
+
+    <div class="box">
+        <h2>조건 기반 추천</h2>
+
+        <input type="text" id="recommendRegion" placeholder="지역 예: 대전">
+
+        <select id="recommendDifficulty">
+            <option value="매우 쉬움">매우 쉬움</option>
+            <option value="쉬움">쉬움</option>
+            <option value="보통">보통</option>
+            <option value="어려움">어려움</option>
+        </select>
+
+        <input type="number" id="maxMinutes" placeholder="최대 소요시간 분 예: 120">
+
+        <button onclick="recommendWalks()">산책길 추천</button>
+        <hr>
+
+        <h3>사용자 맞춤 추천</h3>
+        <input type="text" id="recommendUserId" placeholder="사용자 ID 예: user_001">
+        <input type="number" id="userMaxMinutes" placeholder="최대 소요시간 분 예: 120">
+        <button onclick="recommendByUser()">사용자 맞춤 추천</button>
+    </div>
+
+    <div class="box">
+        <h2>사용자 등록</h2>
+
+        <input type="text" id="userId" placeholder="사용자 ID 예: user_001">
+        <input type="text" id="userName" placeholder="사용자 이름">
+        <input type="text" id="preferredRegion" placeholder="선호 지역 예: 대전">
+
+        <select id="preferredDifficulty">
+            <option value="매우 쉬움">매우 쉬움</option>
+            <option value="쉬움">쉬움</option>
+            <option value="보통">보통</option>
+            <option value="어려움">어려움</option>
+        </select>
+
+        <button onclick="createUser()">사용자 등록</button>
+        <button onclick="getUsers()">전체 사용자 조회</button>
+
+        <hr>
+
+        <input type="text" id="deleteUserId" placeholder="삭제할 사용자 ID 예: user_001">
+        <button onclick="deleteUser()">사용자 삭제</button>
+
+    </div>
+
+    <div class="box">
+        <h2>즐겨찾기</h2>
+
+        <input type="text" id="favoriteUserId" placeholder="사용자 ID 예: user_001">
+        <input type="text" id="favoriteWalkId" placeholder="산책길 ID 예: K001 ~ K325">
+
+        <button onclick="addFavorite()">즐겨찾기 등록</button>
+        <button onclick="getFavorites()">내 즐겨찾기 조회</button>
+
+        <hr>
+
+        <input type="number" id="deleteFavoriteId" placeholder="삭제할 favoriteId 예: 3">
+        <button onclick="deleteFavorite()">즐겨찾기 삭제</button>
+    </div>
+
+    <div class="box">
+        <h2>산책 시작 / 종료</h2>
+
+        <input type="text" id="visitUserId" placeholder="사용자 ID 예: user_001">
+        <input type="text" id="visitWalkId" placeholder="산책길 ID 예: K325">
+
+        <button onclick="startVisit()">산책 시작</button>
+        <button onclick="endVisit()">산책 종료</button>
+        <button onclick="getCurrentVisits()">현재 산책 중인 사람 조회</button>
+    </div>
+
+</div>
+
+<h2>결과</h2>
+<pre id="result">결과가 여기에 표시됩니다.</pre>
+
+<script>
+    function showResult(data) {
+        document.getElementById("result").textContent =
+            typeof data === "string" ? data : JSON.stringify(data, null, 2);
+    }
+
+    async function request(url, options = {}) {
+        try {
+            const response = await fetch(url, options);
+            const text = await response.text();
+
+            try {
+                showResult(JSON.parse(text));
+            } catch {
+                showResult(text);
+            }
+        } catch (error) {
+            showResult("요청 실패: " + error);
+        }
+    }
+
+    function getAllWalks() {
+        request("/api/walks");
+    }
+
+    function searchByRegion() {
+        const region = document.getElementById("searchRegion").value;
+        request(`/api/walks/search?region=${encodeURIComponent(region)}`);
+    }
+
+    function filterWalks() {
+        const water = document.getElementById("water").value;
+        const toilet = document.getElementById("toilet").value;
+
+        let url = "/api/walks/filter?";
+
+        if (water) {
+            url += `water=${encodeURIComponent(water)}&`;
+        }
+
+        if (toilet) {
+            url += `toilet=${encodeURIComponent(toilet)}&`;
+        }
+
+        request(url);
+    }
+
+    function recommendWalks() {
+        const region = document.getElementById("recommendRegion").value;
+        const difficulty = document.getElementById("recommendDifficulty").value;
+        const maxMinutes = document.getElementById("maxMinutes").value;
+
+        if (!region) {
+            alert("지역을 입력하세요.");
+            return;
+        }
+
+        if (!difficulty) {
+            alert("난이도를 선택하세요.");
+            return;
+        }
+
+        if (!maxMinutes) {
+            alert("최대 소요시간을 입력하세요.");
+            return;
+        }
+
+        request(`/api/walks/recommend?region=${encodeURIComponent(region)}&difficulty=${encodeURIComponent(difficulty)}&maxMinutes=${encodeURIComponent(maxMinutes)}`);
+    }
+
+    function createUser() {
+        const body = {
+            userId: document.getElementById("userId").value,
+            userName: document.getElementById("userName").value,
+            preferredRegion: document.getElementById("preferredRegion").value,
+            preferredDifficulty: document.getElementById("preferredDifficulty").value
+        };
+
+        request("/api/users", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(body)
+        });
+    }
+
+    function getUsers() {
+        request("/api/users");
+    }
+
+    function deleteUser() {
+        const userId = document.getElementById("deleteUserId").value;
+
+        if (!userId) {
+            alert("삭제할 사용자 ID를 입력하세요.");
+            return;
+        }
+
+        request(`/api/users/${encodeURIComponent(userId)}`, {
+            method: "DELETE"
+        });
+    }
+
+    function addFavorite() {
+        const body = {
+            userId: document.getElementById("favoriteUserId").value,
+            id: document.getElementById("favoriteWalkId").value
+        };
+
+        request("/api/favorites", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(body)
+        });
+    }
+
+    function deleteFavorite() {
+        const favoriteId = document.getElementById("deleteFavoriteId").value;
+
+        if (!favoriteId) {
+            alert("삭제할 favoriteId를 입력하세요.");
+            return;
+        }
+
+        request(`/api/favorites/${encodeURIComponent(favoriteId)}`, {
+            method: "DELETE"
+        });
+    }
+
+    function getFavorites() {
+        const userId = document.getElementById("favoriteUserId").value;
+        request(`/api/favorites/${encodeURIComponent(userId)}`);
+    }
+
+    function startVisit() {
+        const body = {
+            userId: document.getElementById("visitUserId").value,
+            id: document.getElementById("visitWalkId").value
+        };
+
+        request("/api/visits/start", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(body)
+        });
+    }
+
+    function endVisit() {
+        const body = {
+            userId: document.getElementById("visitUserId").value,
+            id: document.getElementById("visitWalkId").value
+        };
+
+        request("/api/visits/end", {
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(body)
+        });
+    }
+
+    function getCurrentVisits() {
+        request("/api/visits/current");
+    }
+
+    function recommendByUser() {
+        const userId = document.getElementById("recommendUserId").value;
+        const maxMinutes = document.getElementById("userMaxMinutes").value || 120;
+
+        if (!userId) {
+            alert("사용자 ID를 입력하세요.");
+            return;
+        }
+
+        request(`/api/walks/recommend/user/${encodeURIComponent(userId)}?maxMinutes=${encodeURIComponent(maxMinutes)}`);
+    }
+</script>
+
+</body>
+</html>
